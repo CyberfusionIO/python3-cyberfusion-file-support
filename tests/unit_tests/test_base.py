@@ -1,6 +1,7 @@
 from typing import Generator
 from cyberfusion.Common import get_tmp_file
 import pytest
+from pytest_mock import MockerFixture
 from cyberfusion.QueueSupport.items.command import CommandItem
 from cyberfusion.QueueSupport.items.copy import CopyItem
 from cyberfusion.QueueSupport.items.unlink import UnlinkItem
@@ -424,3 +425,33 @@ def test_destination_file_replacement_reference_passed(
 
     for item_mapping in queue.item_mappings:
         assert item_mapping.item.reference == REFERENCE
+
+
+# DestinationFileReplacement: reading the destination file
+
+
+def test_destination_file_replacement_reads_destination_file_once(
+    queue: Queue, existent_path: Generator[str, None, None], mocker: MockerFixture
+) -> None:
+    """Both 'add_to_queue' and 'changed' need the outcomes of the copy item.
+
+    Getting them reads the destination file and compares it to the temporary file,
+    so they must be gotten once, not once per caller.
+    """
+    with open(existent_path, "w") as f:
+        f.write(CONTENTS)
+
+    spy = mocker.spy(CopyItem, "_get_changed_lines")
+
+    destination_file_replacement = DestinationFileReplacement(
+        queue,
+        contents=CONTENTS + "example\n",
+        destination_file_path=existent_path,
+        command=COMMAND,
+    )
+
+    destination_file_replacement.add_to_queue()
+
+    assert destination_file_replacement.changed
+
+    assert spy.call_count == 1

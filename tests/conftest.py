@@ -7,7 +7,11 @@ from typing import Generator
 
 import pytest
 
+from sqlalchemy.orm import Session
+
 from cyberfusion.QueueSupport import Queue
+from cyberfusion.QueueSupport.database import make_database_session, run_migrations
+from cyberfusion.QueueSupport.settings import settings
 
 from cyberfusion.FileSupport import EncryptionProperties
 from cyberfusion.FileSupport.encryption import MessageDigestEnum
@@ -25,8 +29,25 @@ def get_path() -> str:
 
 
 @pytest.fixture
-def queue() -> Queue:
+def queue(database_session: Session) -> Queue:
     return Queue()
+
+
+@pytest.fixture
+def database_session(tmp_path: Path) -> Generator[Session, None, None]:
+    original_database_path = settings.database_path
+
+    tmp_database_path = os.path.join("sqlite:///" + str(tmp_path), "queue-support.db")
+
+    settings.database_path = str(tmp_database_path)
+
+    run_migrations()
+
+    database_session = make_database_session()
+
+    yield database_session
+
+    settings.database_path = original_database_path
 
 
 @pytest.fixture

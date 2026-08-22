@@ -1,5 +1,6 @@
 """Classes for files."""
 
+import functools
 import os
 
 from typing import List, Optional, Union
@@ -9,6 +10,7 @@ from cyberfusion.QueueSupport import Queue
 from cyberfusion.QueueSupport.items.command import CommandItem
 from cyberfusion.QueueSupport.items.copy import CopyItem
 from cyberfusion.QueueSupport.items.unlink import UnlinkItem
+from cyberfusion.QueueSupport.outcomes import CopyItemCopyOutcome
 
 from cyberfusion.FileSupport.encryption import (
     EncryptionProperties,
@@ -123,7 +125,7 @@ class DestinationFileReplacement:
         with open(path, open_mode) as f:
             f.write(contents)
 
-    @property
+    @functools.cached_property
     def _copy_item(self) -> CopyItem:
         """Get copy item."""
         return CopyItem(
@@ -132,7 +134,22 @@ class DestinationFileReplacement:
             reference=self.reference,
         )
 
-    @property
+    @functools.cached_property
+    def _copy_item_outcomes(self) -> List[CopyItemCopyOutcome]:
+        """Get outcomes of copy item.
+
+        Getting the outcomes reads both the destination file and the temporary
+        file, and compares them line by line. Both 'changed' and 'add_to_queue'
+        need them, so they are gotten once: getting them twice doubles the reads
+        and comparisons, which adds up when many files are replaced.
+
+        The object represents the destination file as it was when the object was
+        created - the temporary file is written then as well - so getting the
+        outcomes again would give the same result anyway.
+        """
+        return self._copy_item.outcomes
+
+    @functools.cached_property
     def changed(self) -> bool:
         """Check if the destination file content has changed."""
         if self.encryption_properties:
@@ -140,7 +157,7 @@ class DestinationFileReplacement:
 
             return decrypted_contents != self.contents
 
-        return bool(self._copy_item.outcomes)
+        return bool(self._copy_item_outcomes)
 
     def add_to_queue(self) -> None:
         """Add items for replacement to queue."""
@@ -160,11 +177,9 @@ class DestinationFileReplacement:
         # is unchanged.
 
         if add_copy_item:
-            copy_item = self._copy_item
+            self.queue.add(self._copy_item)
 
-            self.queue.add(copy_item)
-
-            if self.command and copy_item.outcomes:
+            if self.command and self._copy_item_outcomes:
                 self.queue.add(
                     CommandItem(command=self.command, reference=self.reference),
                 )

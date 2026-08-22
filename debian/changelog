@@ -1,3 +1,9 @@
+python3-cyberfusion-file-support (1.9) unstable; urgency=low
+
+  - Read the destination file once when replacing it
+
+ -- William Edwards <wedwards@cyberfusion.nl>  Sat, 22 Aug 2026 22:13:00 +0200
+
 python3-cyberfusion-file-support (1.8.1) unstable; urgency=low
 
   - Update QueueSupport
