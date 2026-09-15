@@ -1,19 +1,21 @@
 [build-system]
-requires = ["setuptools"]
+requires = [
+    "setuptools",
+]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "python3-cyberfusion-file-support"
-version = "1.9"
+version = "1.9.1"
 description = "Library for idempotent writing to files."
 readme = "README.md"
 authors = [
     { name = "Cyberfusion", email = "support@cyberfusion.io" },
 ]
 dependencies = [
-    "python3-cyberfusion-common~=2.12",
-    "python3-cyberfusion-queue-support~=4.0",
+    "python3-cyberfusion-common>=2.12,<3.0",
+    "python3-cyberfusion-queue-support>=4.0,<5.0",
 ]
 
 [project.urls]
-"Source" = "https://github.com/CyberfusionIO/python3-cyberfusion-file-support"
+Source = "https://github.com/CyberfusionIO/python3-cyberfusion-file-support"
