@@ -7,6 +7,7 @@ from typing import List, Optional, Union
 
 from cyberfusion.Common import get_tmp_file
 from cyberfusion.QueueSupport import Queue
+from cyberfusion.QueueSupport.items.chown import ChownItem
 from cyberfusion.QueueSupport.items.command import CommandItem
 from cyberfusion.QueueSupport.items.copy import CopyItem
 from cyberfusion.QueueSupport.items.unlink import UnlinkItem
@@ -63,6 +64,7 @@ class DestinationFileReplacement:
         destination_file_path: str,
         default_comment_character: Optional[str] = None,
         command: Optional[List[str]] = None,
+        user: Optional[str] = None,
         reference: Optional[str] = None,
         encryption_properties: Optional[EncryptionProperties] = None,
     ) -> None:
@@ -75,6 +77,7 @@ class DestinationFileReplacement:
         """
         self.queue = queue
         self._contents = contents
+        self.user = user
         self.default_comment_character = default_comment_character
         self.command = command
         self.reference = reference
@@ -131,6 +134,7 @@ class DestinationFileReplacement:
         return CopyItem(
             source=self.tmp_path,
             destination=self.destination_file.path,
+            fulfill_as_user=self.user,
             reference=self.reference,
         )
 
@@ -177,11 +181,25 @@ class DestinationFileReplacement:
         # is unchanged.
 
         if add_copy_item:
+            if self.user:
+                self.queue.add(
+                    ChownItem(
+                        path=self.tmp_path,
+                        owner_name=self.user,
+                        hide_outcomes=True,
+                        reference=self.reference,
+                    )
+                )
+
             self.queue.add(self._copy_item)
 
             if self.command and self._copy_item_outcomes:
                 self.queue.add(
-                    CommandItem(command=self.command, reference=self.reference),
+                    CommandItem(
+                        command=self.command,
+                        fulfill_as_user=self.user,
+                        reference=self.reference,
+                    ),
                 )
 
         self.queue.add(
