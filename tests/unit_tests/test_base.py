@@ -1,6 +1,7 @@
 from typing import Generator
 from cyberfusion.Common import get_tmp_file
 import pytest
+from cyberfusion.QueueSupport.items.chown import ChownItem
 from pytest_mock import MockerFixture
 from cyberfusion.QueueSupport.items.command import CommandItem
 from cyberfusion.QueueSupport.items.copy import CopyItem
@@ -17,6 +18,7 @@ from cyberfusion.QueueSupport import Queue
 
 CONTENTS = "foobar\n"
 COMMAND = ["true"]
+USER = "user"
 
 
 # _DestinationFile
@@ -174,6 +176,29 @@ def test_destination_file_replacement_not_changed_when_not_changed(
 # DestinationFileReplacement: add_to_queue
 
 
+def test_destination_file_replacement_not_chown_item_in_queue_when_encrypted_not_changed(
+    queue: Queue,
+    non_existent_path: Generator[str, None, None],
+    encryption_properties: EncryptionProperties,
+) -> None:
+    with open(non_existent_path, "wb") as f:
+        f.write(encrypt_file(encryption_properties, CONTENTS))
+
+    destination_file_replacement = DestinationFileReplacement(
+        queue,
+        contents=CONTENTS,
+        destination_file_path=non_existent_path,
+        user=USER,
+        encryption_properties=encryption_properties,
+    )
+
+    destination_file_replacement.add_to_queue()
+
+    assert not any(
+        isinstance(item_mapping.item, ChownItem) for item_mapping in queue.item_mappings
+    )
+
+
 def test_destination_file_replacement_not_copy_item_in_queue_when_encrypted_not_changed(
     queue: Queue,
     non_existent_path: Generator[str, None, None],
@@ -223,6 +248,27 @@ def test_destination_file_replacement_not_command_item_in_queue_when_encrypted_n
     ]
 
 
+def test_destination_file_replacement_chown_item_in_queue_when_encrypted_changed(
+    queue: Queue,
+    non_existent_path: Generator[str, None, None],
+    encryption_properties: EncryptionProperties,
+) -> None:
+    with open(non_existent_path, "wb") as f:
+        f.write(encrypt_file(encryption_properties, CONTENTS + "-example"))
+
+    DestinationFileReplacement(
+        queue,
+        contents=CONTENTS,
+        destination_file_path=non_existent_path,
+        user=USER,
+        encryption_properties=encryption_properties,
+    ).add_to_queue()
+
+    assert any(
+        isinstance(item_mapping.item, ChownItem) for item_mapping in queue.item_mappings
+    )
+
+
 def test_destination_file_replacement_copy_item_in_queue_when_encrypted_changed(
     queue: Queue,
     non_existent_path: Generator[str, None, None],
@@ -264,6 +310,41 @@ def test_destination_file_replacement_command_item_in_queue_when_encrypted_chang
     ]
 
 
+def test_destination_file_replacement_not_user_not_chown_item_in_queue_when_changed(
+    queue: Queue, non_existent_path: str
+) -> None:
+    class_ = DestinationFileReplacement(
+        queue, contents=CONTENTS, destination_file_path=non_existent_path
+    )
+
+    class_.add_to_queue()
+
+    assert not any(
+        isinstance(item_mapping.item, ChownItem) for item_mapping in queue.item_mappings
+    )
+
+
+def test_destination_file_replacement_user_chown_item_in_queue_when_changed(
+    queue: Queue, non_existent_path: str
+) -> None:
+    class_ = DestinationFileReplacement(
+        queue, contents=CONTENTS, user=USER, destination_file_path=non_existent_path
+    )
+
+    class_.add_to_queue()
+
+    assert (
+        len(
+            [
+                item_mapping.item
+                for item_mapping in queue.item_mappings
+                if isinstance(item_mapping.item, ChownItem)
+            ]
+        )
+        == 1
+    )
+
+
 def test_destination_file_replacement_copy_item_in_queue_when_changed(
     queue: Queue, non_existent_path: str
 ) -> None:
@@ -279,6 +360,47 @@ def test_destination_file_replacement_copy_item_in_queue_when_changed(
                 item_mapping.item
                 for item_mapping in queue.item_mappings
                 if isinstance(item_mapping.item, CopyItem)
+            ]
+        )
+        == 1
+    )
+
+
+def test_destination_file_replacement_not_user_not_chown_item_in_queue_when_not_changed(
+    queue: Queue, existent_path: Generator[str, None, None]
+) -> None:
+    with open(existent_path, "w") as f:
+        f.write(CONTENTS)
+
+    class_ = DestinationFileReplacement(
+        queue, contents=CONTENTS, destination_file_path=existent_path
+    )
+
+    class_.add_to_queue()
+
+    assert not any(
+        isinstance(item_mapping.item, ChownItem) for item_mapping in queue.item_mappings
+    )
+
+
+def test_destination_file_replacement_user_chown_item_in_queue_when_not_changed(
+    queue: Queue, existent_path: Generator[str, None, None]
+) -> None:
+    with open(existent_path, "w") as f:
+        f.write(CONTENTS)
+
+    class_ = DestinationFileReplacement(
+        queue, contents=CONTENTS, user=USER, destination_file_path=existent_path
+    )
+
+    class_.add_to_queue()
+
+    assert (
+        len(
+            [
+                item_mapping.item
+                for item_mapping in queue.item_mappings
+                if isinstance(item_mapping.item, ChownItem)
             ]
         )
         == 1
@@ -322,6 +444,24 @@ def test_destination_file_replacement_command_item_in_queue_when_changed(
     class_.add_to_queue()
 
     assert CommandItem(command=COMMAND) in [
+        item_mapping.item for item_mapping in queue.item_mappings
+    ]
+
+
+def test_destination_file_replacement_command_item_fulfill_as_user_in_queue_when_user(
+    queue: Queue, non_existent_path: str
+) -> None:
+    class_ = DestinationFileReplacement(
+        queue,
+        contents=CONTENTS,
+        destination_file_path=non_existent_path,
+        command=COMMAND,
+        user=USER,
+    )
+
+    class_.add_to_queue()
+
+    assert CommandItem(command=COMMAND, fulfill_as_user=USER) in [
         item_mapping.item for item_mapping in queue.item_mappings
     ]
 
